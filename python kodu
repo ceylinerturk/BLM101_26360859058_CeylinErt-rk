@@ -1,0 +1,261 @@
+""
+BLM101 - Bilgisayar Mühendisliğine Giriş - Dönem Projesi
+4. Proje: Makine Döngüsü ve Akümülatör (Accumulator) CPU Simülatörü
+
+Bu program, tek yazmaçlı (akümülatör tabanlı) çok basit bir işlemciyi taklit eder.
+Kullanıcının girdiği komutlar belleğe yazılır, ardından işlemci bu komutları
+Fetch (Getir) -> Decode (Çöz) -> Execute (Yürüt) döngüsüyle tek tek çalıştırır.
+Her döngünün sonunda Program Sayacı (PC) ve Akümülatör (ACC) ekrana yazdırılır.
+
+Desteklenen komutlar:
+    LOAD X  -> ACC = X
+    ADD X   -> ACC = ACC + X
+    SUB X   -> ACC = ACC - X
+    MUL X   -> ACC = ACC * X
+    HALT    -> Programı durdur
+"""
+
+# ---------------------------------------------------------------------------
+# SABİTLER
+# ---------------------------------------------------------------------------
+
+# Simülatörün tanıdığı komutlar ve her komutun kaç işlenen (sayı) aldığı.
+KOMUTLAR = {
+    "LOAD": 1,
+    "ADD": 1,
+    "SUB": 1,
+    "MUL": 1,
+    "HALT": 0,
+}
+
+BELLEK_BOYUTU = 10
+
+ORNEK_PROGRAM = ["LOAD 10", "ADD 5", "SUB 3", "MUL 2", "HALT"]
+
+
+# ---------------------------------------------------------------------------
+# GİRDİ KONTROLÜ
+# ---------------------------------------------------------------------------
+
+
+def sayi_mi(metin):
+    try:
+        int(metin)
+        return True
+    except ValueError:
+        return False
+
+
+
+def komutu_dogrula(satir):
+    parcalar = satir.split()
+
+    if len(parcalar) == 0:
+        return "Boş komut girilemez."
+
+    opcode = parcalar[0]
+    if opcode not in KOMUTLAR:
+        return "Bilinmeyen komut '" + opcode + "'. Geçerli komutlar: LOAD, ADD, SUB, MUL, HALT"
+
+    beklenen = KOMUTLAR[opcode]   # Bu komutun alması gereken sayı adedi
+    gelen = len(parcalar) - 1     # Kullanıcının yazdığı sayı adedi
+
+    if gelen != beklenen:
+        if beklenen == 0:
+            return opcode + " komutu sayı almaz."
+        return opcode + " komutu tek bir sayı alır. Örnek: " + opcode + " 5"
+
+    if beklenen == 1 and not sayi_mi(parcalar[1]):
+        return "'" + parcalar[1] + "' bir tam sayı değil."
+
+    return None
+
+
+# Bu fonksiyon kullanıcıdan komutları tek tek alır ve bellek listesine yazar.
+
+def programi_al():
+    bellek = []
+    print()
+    print("Komutları tek tek giriniz (en fazla " + str(BELLEK_BOYUTU) + " komut).")
+    print("Örnek: LOAD 10, ADD 5, SUB 3, HALT   (HALT yazınca giriş biter)")
+
+    while len(bellek) < BELLEK_BOYUTU:
+        satir = input("  Adres " + str(len(bellek)) + " > ").strip().upper()
+        hata = komutu_dogrula(satir)
+
+        if hata is not None:
+            print("    Hata: " + hata + " Tekrar giriniz.")
+            continue
+
+
+        bellek.append(" ".join(satir.split()))
+
+        if bellek[-1] == "HALT":
+            break
+
+    if bellek[-1] != "HALT":
+        print("  Uyarı: Bellek doldu ve HALT girilmedi. İşlemci belleğin sonuna gelince duracak.")
+
+    return bellek
+
+
+
+def cpu_olustur():
+    return {"PC": 0, "IR": "", "ACC": 0}
+
+
+
+def fetch(cpu, bellek):
+    cpu["IR"] = bellek[cpu["PC"]]
+    cpu["PC"] = cpu["PC"] + 1
+
+
+# DECODE (Çöz): IR'deki komut metni işlem koduna (opcode) ve işlenene (operand) ayrılır.
+
+def decode(ir):
+    parcalar = ir.split()
+    opcode = parcalar[0]
+    if len(parcalar) > 1:
+        operand = int(parcalar[1])
+    else:
+        operand = None
+    return opcode, operand
+
+
+# EXECUTE (Yürüt): Çözülen komut akümülatör üzerinde uygulanır.
+def execute(cpu, opcode, operand):
+    if opcode == "LOAD":
+        cpu["ACC"] = operand
+    elif opcode == "ADD":
+        cpu["ACC"] = cpu["ACC"] + operand
+    elif opcode == "SUB":
+        cpu["ACC"] = cpu["ACC"] - operand
+    elif opcode == "MUL":
+        cpu["ACC"] = cpu["ACC"] * operand
+    elif opcode == "HALT":
+        return False
+    return True
+
+
+# Bu fonksiyon Execute adımında yapılan işlemi okunabilir bir metne çevirir.
+
+def islem_aciklamasi(opcode, operand, eski_acc, yeni_acc):
+    if opcode == "LOAD":
+        return "ACC = " + str(operand)
+    if opcode == "ADD":
+        return "ACC = " + str(eski_acc) + " + " + str(operand) + " = " + str(yeni_acc)
+    if opcode == "SUB":
+        return "ACC = " + str(eski_acc) + " - " + str(operand) + " = " + str(yeni_acc)
+    if opcode == "MUL":
+        return "ACC = " + str(eski_acc) + " * " + str(operand) + " = " + str(yeni_acc)
+    return "Program durduruldu (HALT)"
+
+
+# ---------------------------------------------------------------------------
+# EKRAN ÇIKTILARI
+# ---------------------------------------------------------------------------
+
+# Bu fonksiyon her döngünün sonunda istenen durum raporunu basar.
+def durum_yazdir(cpu):
+    print("  >> PC: " + str(cpu["PC"]) + " | Akümülatör: " + str(cpu["ACC"]))
+
+
+
+def bellegi_yazdir(bellek):
+    print()
+    print("+-------+------------+")
+    print("| Adres | Komut      |")
+    print("+-------+------------+")
+    for adres in range(len(bellek)):
+        print("| " + str(adres).ljust(5) + " | " + bellek[adres].ljust(10) + " |")
+    print("+-------+------------+")
+
+
+# ---------------------------------------------------------------------------
+# MAKİNE DÖNGÜSÜ
+# ---------------------------------------------------------------------------
+
+
+def calistir(bellek):
+    cpu = cpu_olustur()
+    dongu = 0
+    calisiyor = True
+
+    print()
+    print("Başlangıç durumu:")
+    durum_yazdir(cpu)
+
+    while calisiyor:
+
+        if cpu["PC"] >= len(bellek):
+            print()
+            print("Uyarı: PC belleğin sonuna ulaştı ama HALT bulunamadı. İşlemci durduruldu.")
+            break
+
+        dongu = dongu + 1
+        print()
+        print("--- Makine Döngüsü " + str(dongu) + " ---")
+
+        # 1) FETCH
+        adres = cpu["PC"]
+        fetch(cpu, bellek)
+        print("  FETCH   : Adres " + str(adres) + " okundu -> IR = '" + cpu["IR"] + "', PC = " + str(cpu["PC"]))
+
+        # 2) DECODE
+        opcode, operand = decode(cpu["IR"])
+        if operand is None:
+            print("  DECODE  : İşlem = " + opcode + ", İşlenen = yok")
+        else:
+            print("  DECODE  : İşlem = " + opcode + ", İşlenen = " + str(operand))
+
+        # 3) EXECUTE
+        eski_acc = cpu["ACC"]
+        calisiyor = execute(cpu, opcode, operand)
+        print("  EXECUTE : " + islem_aciklamasi(opcode, operand, eski_acc, cpu["ACC"]))
+
+        durum_yazdir(cpu)
+
+    print()
+    print("Program " + str(dongu) + " makine döngüsünde tamamlandı. Akümülatördeki son değer: " + str(cpu["ACC"]))
+    return cpu
+
+
+# ---------------------------------------------------------------------------
+# ANA MENÜ
+# ---------------------------------------------------------------------------
+
+# Bu fonksiyon programın giriş noktasıdır; menüyü gösterir ve seçime göre çalışır.
+def main():
+    print("=" * 52)
+    print("      MİNİ CPU AKÜMÜLATÖR SİMÜLATÖRÜ (BLM101)")
+    print("=" * 52)
+
+    while True:
+        print()
+        print("1- Kendi programımı gir ve çalıştır")
+        print("2- Örnek programı çalıştır (" + ", ".join(ORNEK_PROGRAM) + ")")
+        print("3- Çıkış")
+        secim = input("Seçiminiz: ").strip()
+
+        if secim == "1":
+            bellek = programi_al()
+        elif secim == "2":
+            bellek = list(ORNEK_PROGRAM)
+        elif secim == "3":
+            print("Simülatör kapatıldı.")
+            break
+        else:
+            print("Geçersiz seçim. Lütfen 1, 2 veya 3 giriniz.")
+            continue
+
+        bellegi_yazdir(bellek)
+        calistir(bellek)
+
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        print()
+        print("Simülatör kapatıldı.")
